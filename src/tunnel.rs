@@ -70,12 +70,26 @@ impl<B> core::fmt::Debug for Committed<B> {
 
 /// The result of each message of a committed [`DecryptedBatch`], in the order the messages were
 /// added to the batch.
-pub struct CommittedBatch<B>(alloc::vec::IntoIter<(u64, Result<Plaintext<B>, Error>)>);
+pub struct CommittedBatch<B> {
+    messages: alloc::vec::IntoIter<(u64, Result<Plaintext<B>, Error>)>,
+    #[cfg(feature = "handshake-hash")]
+    handshake_hash: Option<[u8; 32]>,
+}
 
 impl<B> CommittedBatch<B> {
+    /// Returns the final Noise handshake hash shared by the accepted messages in this batch.
+    ///
+    /// Returns `None` if no message was accepted. Only bind accepted messages to this value.
+    /// It matches the [sender's hash](EncapsulateBatch::handshake_hash) even if the tunnel
+    /// has since rekeyed.
+    #[cfg(feature = "handshake-hash")]
+    pub fn handshake_hash(&self) -> Option<[u8; 32]> {
+        self.handshake_hash
+    }
+
     /// Returns the plaintexts of the accepted data messages the batch has yet to yield.
     pub fn data(&self) -> impl Iterator<Item = &B> {
-        self.0
+        self.messages
             .as_slice()
             .iter()
             .filter_map(|(_, plaintext)| match plaintext {
@@ -87,7 +101,11 @@ impl<B> CommittedBatch<B> {
 
 impl<B> Default for CommittedBatch<B> {
     fn default() -> Self {
-        Self(Vec::new().into_iter())
+        Self {
+            messages: Vec::new().into_iter(),
+            #[cfg(feature = "handshake-hash")]
+            handshake_hash: None,
+        }
     }
 }
 
@@ -95,7 +113,7 @@ impl<B> Iterator for CommittedBatch<B> {
     type Item = Result<Committed<B>, Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let (_, plaintext) = self.0.next()?;
+        let (_, plaintext) = self.messages.next()?;
 
         Some(plaintext.map(|plaintext| match plaintext {
             Plaintext::Keepalive => Committed::Keepalive,
@@ -104,7 +122,7 @@ impl<B> Iterator for CommittedBatch<B> {
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        self.0.size_hint()
+        self.messages.size_hint()
     }
 }
 
@@ -113,7 +131,7 @@ impl<B> ExactSizeIterator for CommittedBatch<B> {}
 impl<B> core::fmt::Debug for CommittedBatch<B> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_tuple("CommittedBatch")
-            .field(&self.0.as_slice())
+            .field(&self.messages.as_slice())
             .finish()
     }
 }
@@ -329,7 +347,11 @@ impl Tunnel {
             .filter_map(|(_, plaintext)| plaintext.as_ref().ok())
             .peekable();
 
-        if accepted.peek().is_some() {
+        let any_accepted = accepted.peek().is_some();
+        #[cfg(feature = "handshake-hash")]
+        let handshake_hash = any_accepted.then_some(session.handshake_hash);
+
+        if any_accepted {
             self.sessions.set_current(remote_idx);
             self.timers.tick(TimerName::TimeLastPacketReceived, now);
             self.confirm_first_session(accepted_at, now);
@@ -339,7 +361,11 @@ impl Tunnel {
             }
         }
 
-        Ok(CommittedBatch(messages.into_iter()))
+        Ok(CommittedBatch {
+            messages: messages.into_iter(),
+            #[cfg(feature = "handshake-hash")]
+            handshake_hash,
+        })
     }
 
     /// Answers a handshake initiation.

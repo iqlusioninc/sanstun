@@ -11,6 +11,57 @@ use sanstun::{
 use std::num::NonZeroUsize;
 use std::time::Duration;
 
+#[cfg(feature = "handshake-hash")]
+#[test]
+fn handshake_hash_follows_the_batch_across_a_rekey() {
+    let mut sim = Sim::builder().psk_a([42; 32]).psk_b([42; 32]).build();
+    sim.establish();
+
+    let now = sim.now;
+    let batch = sim.tunn_mut(A).begin_encapsulate(now).unwrap();
+    let original = batch.handshake_hash();
+    let pending = batch.finish(NonZeroUsize::MIN).unwrap();
+    let datagram = encrypt_one(pending, &ipv4_packet(b"delayed"), &mut [0; BUF])
+        .unwrap()
+        .to_vec();
+    let delayed = sim.decrypt_batch(B, &[datagram]);
+
+    // The next handshake changes the sending session before B commits the old packet.
+    sim.suspend(Duration::from_millis(200));
+    sim.establish();
+    let now = sim.now;
+    let [a, b] = [A, B].map(|peer| {
+        let batch = sim.tunn_mut(peer).begin_encapsulate(now).unwrap();
+        batch.handshake_hash()
+    });
+    assert_eq!(a, b);
+    assert_ne!(a, original);
+
+    let committed = sim.tunn_mut(B).commit_decapsulate(delayed, now).unwrap();
+    assert_eq!(committed.handshake_hash(), Some(original));
+    assert_eq!(committed.data().count(), 1);
+}
+
+#[cfg(feature = "handshake-hash")]
+#[test]
+fn rejected_batch_has_no_handshake_hash() {
+    let mut sim = Sim::connected();
+    let datagram = sim.encapsulate(A, &ipv4_packet(b"duplicate"));
+    let mut tampered = sim.encapsulate(A, &ipv4_packet(b"invalid"));
+    *tampered.last_mut().unwrap() ^= 1;
+    let decrypted = sim.decrypt_batch(B, &[datagram.clone(), tampered]);
+    sim.deliver(B, &datagram).expect_one_ip();
+
+    let now = sim.now;
+    let mut committed = sim.tunn_mut(B).commit_decapsulate(decrypted, now).unwrap();
+    assert_eq!(committed.handshake_hash(), None);
+    assert!(matches!(
+        committed.next(),
+        Some(Err(Error::DuplicateCounter))
+    ));
+    assert!(matches!(committed.next(), Some(Err(Error::InvalidAeadTag))));
+}
+
 #[test]
 fn encrypt_runs_on_another_thread() {
     let mut sim = Sim::connected();

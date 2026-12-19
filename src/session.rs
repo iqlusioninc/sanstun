@@ -14,6 +14,8 @@ use zeroize::Zeroizing;
 
 pub(crate) struct Session {
     id: SessionId,
+    #[cfg(feature = "handshake-hash")]
+    pub(super) handshake_hash: [u8; 32],
     established_at: Timestamp,
     role: Role,
     sent_data: bool,
@@ -56,11 +58,14 @@ impl Session {
         peer_index: Index,
         receiving_key: &[u8; 32],
         sending_key: &[u8; 32],
+        #[cfg(feature = "handshake-hash")] handshake_hash: [u8; 32],
         role: Role,
         now: Timestamp,
     ) -> Session {
         Session {
             id: SessionId(0),
+            #[cfg(feature = "handshake-hash")]
+            handshake_hash,
             established_at: now,
             role,
             sent_data: false,
@@ -401,6 +406,16 @@ pub struct EncapsulateBatch<'t> {
 }
 
 impl EncapsulateBatch<'_> {
+    /// Returns the final Noise handshake hash for the session selected for this batch.
+    ///
+    /// Use this value for [channel binding](https://noiseprotocol.org/noise.html#channel-binding).
+    /// It changes on rekey. The peer can obtain the same value from the corresponding
+    /// [committed batch](crate::CommittedBatch::handshake_hash). Do not use it as key material.
+    #[cfg(feature = "handshake-hash")]
+    pub fn handshake_hash(&self) -> [u8; 32] {
+        self.session.handshake_hash
+    }
+
     /// Reserves `len` consecutive counters and releases the tunnel.
     ///
     /// Fails with [`Error::NoCurrentSession`] if the session cannot send `len` more messages
@@ -911,6 +926,8 @@ mod tests {
             Index::from_peer(0),
             &[0; 32],
             &[0; 32],
+            #[cfg(feature = "handshake-hash")]
+            [0; 32],
             Role::Initiator,
             Timestamp::from(jiff::Timestamp::UNIX_EPOCH),
         )
