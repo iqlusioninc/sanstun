@@ -17,6 +17,7 @@ Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The optional `handshake-hash` feature exposes the Noise handshake hash on outgoing and committed batches for channel binding.
 - `Tunnel::rekey_attempt_time` returns the configured `REKEY_ATTEMPT_TIME`. [#144](https://github.com/firezone/sanstun/pull/144)
 - `Interface::with_rate_limit_sources` sets how many sources the handshake rate limiter tracks under load.
   The default stays at 65,536. [#167](https://github.com/firezone/sanstun/pull/167)

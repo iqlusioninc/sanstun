@@ -389,6 +389,11 @@ impl Handshake {
         // msg.encrypted_nothing = AEAD(key, 0, [empty], responder.hash)
         aead_chacha20_open(&mut [], &key, 0, &packet.encrypted_nothing, &hash)?;
 
+        // WireGuard §5.4.3. The empty payload still produces a tag. Mix it into the
+        // transcript after verification. Transport keys depend only on chaining_key.
+        #[cfg(feature = "handshake-hash")]
+        let handshake_hash = b2s_hash(&hash, &packet.encrypted_nothing);
+
         let (temp2, temp3) = derive_transport_keys(&chaining_key);
 
         // Completing either initiation ends the handshake, so neither is retried or accepted again.
@@ -399,6 +404,8 @@ impl Handshake {
             Index::from_peer(peer_index),
             &temp3,
             &temp2,
+            #[cfg(feature = "handshake-hash")]
+            handshake_hash,
             Role::Initiator,
             now,
         ))
@@ -580,6 +587,11 @@ impl Handshake {
         // msg.encrypted_nothing = AEAD(key, 0, [empty], responder.hash)
         aead_chacha20_seal(encrypted_nothing, &key, 0, &[], &hash);
 
+        // WireGuard §5.4.3. Complete the same transcript as the initiator before
+        // appending the packet MACs, which are outside the Noise handshake.
+        #[cfg(feature = "handshake-hash")]
+        let handshake_hash = b2s_hash(&hash, encrypted_nothing);
+
         let (temp2, temp3) = derive_transport_keys(&chaining_key);
 
         Ok((
@@ -589,6 +601,8 @@ impl Handshake {
                 Index::from_peer(peer_index),
                 &temp2,
                 &temp3,
+                #[cfg(feature = "handshake-hash")]
+                handshake_hash,
                 Role::Responder,
                 now,
             ),

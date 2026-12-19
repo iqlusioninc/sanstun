@@ -10,6 +10,7 @@ rust-version = "1.91"
 
 [features]
 default = ["precomputed-x25519-tables", "ring", "std"]
+handshake-hash = [] # Retain the Noise handshake hash for channel binding.
 precomputed-x25519-tables = ["x25519-dalek/precomputed-tables"] # Faster handshakes for about 30 KB of tables.
 ring = ["dep:ring"] # Takes priority if both backends are enabled.
 rust-crypto = ["dep:chacha20poly1305"] # Useful for portability as it doesn't depend on a C compiler.
