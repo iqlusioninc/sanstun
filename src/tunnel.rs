@@ -1,3 +1,5 @@
+// Modified by iqlusion to support the optional Noise handshake hash for channel binding.
+
 use crate::errors::Error;
 use crate::handshake::Handshake;
 use crate::index::{Index, TunnelId};

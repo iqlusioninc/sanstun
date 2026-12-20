@@ -552,6 +552,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "iq-sanstun"
+version = "0.2.0"
+dependencies = [
+ "blake2",
+ "chacha20",
+ "chacha20poly1305",
+ "criterion",
+ "etherparse",
+ "hmac",
+ "jiff",
+ "rand",
+ "ring",
+ "subtle",
+ "tracing",
+ "x25519-dalek",
+ "zeroize",
+]
+
+[[package]]
 name = "itertools"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -667,8 +686,8 @@ version = "0.0.0"
 dependencies = [
  "cortex-m",
  "embedded-alloc",
+ "iq-sanstun",
  "panic-semihosting",
- "sanstun",
  "zeroize",
 ]
 
@@ -725,15 +744,15 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.9"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e0a7ae3ac2f1173085d398531c705756c94a4c56843785df85a60c1a0afac116"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "plotters"
-version = "0.3.2"
+version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9428003b84df1496fb9d6eeee9c5f8145cb41ca375eb0dad204328888832811f"
+checksum = "2538b639e642295546c50fcd545198c9d64ee2a38620a628724a3b266d5fbf97"
 dependencies = [
  "num-traits",
  "plotters-backend",
@@ -929,25 +948,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
-]
-
-[[package]]
-name = "sanstun"
-version = "0.2.0"
-dependencies = [
- "blake2",
- "chacha20",
- "chacha20poly1305",
- "criterion",
- "etherparse",
- "hmac",
- "jiff",
- "rand",
- "ring",
- "subtle",
- "tracing",
- "x25519-dalek",
- "zeroize",
 ]
 
 [[package]]

@@ -1,4 +1,13 @@
-# Security Policy
+# Reporting security issues in iq-sanstun
+
+Please contact the [iqlusion maintainers](https://github.com/iqlusioninc/sanstun/security)
+privately about issues specific to this fork, including the optional
+`handshake-hash` feature. Keep sensitive details out of public issues.
+
+For issues that also affect Firezone's `sanstun`, follow the upstream
+policy below.
+
+# Firezone's upstream security policy
 
 ## Reporting a vulnerability
 

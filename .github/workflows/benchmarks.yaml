@@ -29,6 +29,7 @@ jobs:
       - name: Test benches
         run: cargo bench --benches -- --test
       - name: Build image
+        if: github.repository == 'firezone/sanstun'
         run: |
           set -euo pipefail
 
@@ -40,6 +41,7 @@ jobs:
           docker build -f benches/Dockerfile -t benches benches-image
           docker save benches | gzip > out/image.tar.gz
       - uses: actions/upload-artifact@v7.0.2
+        if: github.repository == 'firezone/sanstun'
         with:
           name: benches
           path: out/
