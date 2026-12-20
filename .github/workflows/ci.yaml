@@ -19,8 +19,12 @@ jobs:
   test:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         features: ["--all-features", "--no-default-features --features rust-crypto"]
+        include:
+          # ShellGuard uses RustCrypto. With all features enabled, ring wins.
+          - os: ubuntu-latest
+            features: "--no-default-features --features handshake-hash,rust-crypto,std,precomputed-x25519-tables"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -31,13 +35,26 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test ${{ matrix.features }}
 
+  macos:
+    runs-on: macos-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: rustup toolchain install stable --profile minimal --component clippy
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test --locked --all-features
+      - run: cargo test --locked --no-default-features --features rust-crypto
+      - run: cargo clippy --locked --all-targets
+
   clippy:
     name: clippy (${{ matrix.target || matrix.os }})
     strategy:
       matrix:
         include:
           - os: ubuntu-latest
-          - os: macos-latest
           - os: windows-latest
           - os: ubuntu-latest
             target: aarch64-linux-android
@@ -97,7 +114,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - id: msrv
-        run: echo "version=$(cargo +stable metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "sanstun") | .rust_version')" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(cargo +stable metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "iq-sanstun") | .rust_version')" >> "$GITHUB_OUTPUT"
       - run: rustup toolchain install ${{ steps.msrv.outputs.version }} --profile minimal
       - uses: Swatinem/rust-cache@v2.9.3
         with:

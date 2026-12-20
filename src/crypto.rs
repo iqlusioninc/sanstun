@@ -273,10 +273,10 @@ mod tests {
         let a = StaticSecret::from(Zeroizing::new([1; 32]));
         let b = StaticSecret::from(Zeroizing::new([2; 32]));
 
-        let ab = dh(&a, &PublicKey::from(&b)).unwrap();
-        let ba = dh(&b, &PublicKey::from(&a)).unwrap();
+        let shared_a = dh(&a, &PublicKey::from(&b)).unwrap();
+        let shared_b = dh(&b, &PublicKey::from(&a)).unwrap();
 
-        assert_eq!(ab.as_bytes(), ba.as_bytes());
+        assert_eq!(shared_a.as_bytes(), shared_b.as_bytes());
     }
 
     #[test]

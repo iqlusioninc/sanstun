@@ -21,4 +21,12 @@ jobs:
       - uses: taiki-e/install-action@v2.90.12
         with:
           tool: cargo-semver-checks
-      - run: cargo semver-checks
+      - name: Check compatibility with the published crate
+        run: |
+          # cargo-semver-checks requires a baseline even for the first release.
+          status=$(curl -sS -o /dev/null -w '%{http_code}' https://index.crates.io/iq/-s/iq-sanstun)
+          if [ "$status" = 404 ]; then
+            echo "No published iq-sanstun release to compare against yet."
+            exit 0
+          fi
+          cargo semver-checks

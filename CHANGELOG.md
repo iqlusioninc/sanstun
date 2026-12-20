@@ -5,6 +5,11 @@ Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [iq-sanstun 0.2.0]
+
+First iqlusion release, based on [Firezone's development branch at 5336ddc](https://github.com/firezone/sanstun/commit/5336ddcce2bc63ab53dca0916748e197f0865d93).
+The package name is `iq-sanstun` and the library name remains `sanstun`.
+
 ### Changed
 
 - **Breaking:** Data messages are encrypted, decrypted and committed in batches, which sets up the session and AEAD key once per batch instead of once per message. [#129](https://github.com/firezone/sanstun/pull/129)
@@ -36,5 +41,6 @@ Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Initial release.
 
-[Unreleased]: https://github.com/firezone/sanstun/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/iqlusioninc/sanstun/compare/v0.2.0...HEAD
+[iq-sanstun 0.2.0]: https://github.com/iqlusioninc/sanstun/releases/tag/v0.2.0
 [0.1.0]: https://github.com/firezone/sanstun/releases/tag/v0.1.0

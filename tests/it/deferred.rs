@@ -1,3 +1,5 @@
+// Modified by iqlusion to support the optional Noise handshake hash for channel binding.
+
 //! Deferred encryption and decryption: tunnel state changes in order, while
 //! cryptographic work can run in any order on other threads.
 

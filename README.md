@@ -1,10 +1,24 @@
-# sanstun
+# iq-sanstun
 
-A parallel-friendly sans-IO implementation of the WireGuard® protocol.
+iqlusion maintains this fork of [Firezone's sanstun](https://github.com/firezone/sanstun)
+for ShellGuard. It adds [optional Noise channel binding](https://github.com/iqlusioninc/sanstun/pull/1)
+without changing the WireGuard packet format. The Rust library is still named `sanstun`.
 
-## History
+Enable `handshake-hash` to get the handshake hash of the session that carried
+each batch. This lets ShellGuard bind a signed login to that session even
+when the tunnel rekeys while a batch is being processed.
 
-Its roots are a fork of [BoringTun](https://github.com/cloudflare/boringtun) in [firezone/boringtun](https://github.com/firezone/boringtun).
+```toml
+[dependencies]
+sanstun = { package = "iq-sanstun", version = "0.2", features = ["handshake-hash"] }
+```
+
+If you do not need channel binding, use the upstream [`sanstun` package](https://crates.io/crates/sanstun).
+We plan to switch back once upstream releases equivalent support.
+
+## Upstream history
+
+Firezone's sanstun grew out of a fork of [BoringTun](https://github.com/cloudflare/boringtun) in [firezone/boringtun](https://github.com/firezone/boringtun).
 For a long time, the fork retained 100% API-compatibility with upstream to make cherry-picking and usage by other projects easier.
 
 The fork at [firezone/boringtun](https://github.com/firezone/boringtun) is now deprecated in favor of `sanstun`.

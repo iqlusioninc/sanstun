@@ -1,3 +1,5 @@
+// Modified by iqlusion to support the optional Noise handshake hash for channel binding.
+
 use super::index::Index;
 use super::timers::COOKIE_EXPIRATION_TIME;
 use crate::crypto::{

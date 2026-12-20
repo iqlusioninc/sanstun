@@ -1,3 +1,5 @@
+// Modified by iqlusion to support the optional Noise handshake hash for channel binding.
+
 use super::{
     index::{Index, TunnelId},
     timers::{REJECT_AFTER_MESSAGES, REJECT_AFTER_TIME, REKEY_AFTER_MESSAGES, REKEY_AFTER_TIME},

@@ -1,12 +1,22 @@
 [package]
-name = "sanstun"
-description = "A fast, sans-IO implementation of the WireGuard® protocol"
+# iqlusion fork of Firezone's sanstun with optional channel bindings.
+name = "iq-sanstun"
+description = "iqlusion's fork of Firezone's sans-IO WireGuard implementation with optional Noise channel binding"
 version = "0.2.0"
 authors = ["Firezone, Inc."]
 license = "Apache-2.0"
-repository = "https://github.com/firezone/sanstun"
+repository = "https://github.com/iqlusioninc/sanstun"
+readme = "README.md"
+keywords = ["wireguard", "noise", "vpn", "sans-io", "channel-binding"]
+categories = ["network-programming", "cryptography", "no-std"]
 edition = "2024"
 rust-version = "1.91"
+
+[package.metadata.docs.rs]
+features = ["handshake-hash"]
+
+[lib]
+name = "sanstun"
 
 [features]
 default = ["precomputed-x25519-tables", "ring", "std"]
@@ -74,7 +84,7 @@ lto = true
 codegen-units = 1
 
 # The `no_std` example shares the lock file, so CI tracks its code size with the same dependencies.
-# Commands in the repository root still build only `sanstun`.
+# Commands in the repository root still build only `iq-sanstun`.
 [workspace]
 members = ["examples/no-std"]
 default-members = ["."]

@@ -6,7 +6,7 @@ publish = false
 description = "A bare-metal WireGuard exchange with sanstun; CI also tracks its code size."
 
 [dependencies]
-sanstun = { path = "../..", default-features = false, features = ["rust-crypto"] }
+sanstun = { package = "iq-sanstun", path = "../..", default-features = false, features = ["rust-crypto"] }
 # The heap needs a critical section; on a single-core Cortex-M, cortex-m provides one.
 cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
 embedded-alloc = "0.7"

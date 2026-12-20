@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   bencher:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.actor.login != 'dependabot[bot]'
+    if: github.repository == 'firezone/sanstun' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.actor.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     permissions:
       actions: read # Download the artifact
