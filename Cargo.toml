@@ -13,7 +13,7 @@ edition = "2024"
 rust-version = "1.91"
 
 [package.metadata.docs.rs]
-features = ["handshake-hash"]
+features = ["handshake-hash", "ml-kem"]
 
 [lib]
 name = "sanstun"
@@ -21,6 +21,7 @@ name = "sanstun"
 [features]
 default = ["precomputed-x25519-tables", "ring", "std"]
 handshake-hash = [] # Retain the Noise handshake hash for channel binding.
+ml-kem = ["dep:ml-kem"] # Allow explicit per-peer selection of Tailscale's hybrid handshake.
 precomputed-x25519-tables = ["x25519-dalek/precomputed-tables"] # Faster handshakes for about 30 KB of tables.
 ring = ["dep:ring"] # Takes priority if both backends are enabled.
 rust-crypto = ["dep:chacha20poly1305"] # Useful for portability as it doesn't depend on a C compiler.
@@ -39,6 +40,7 @@ rand = { version = "0.10", default-features = false, features = ["std_rng"] }
 blake2 = "0.11.0"
 chacha20 = { version = "0.10", default-features = false, features = ["xchacha"] }
 hmac = "0.13"
+ml-kem = { version = "0.3.8", optional = true, default-features = false, features = ["alloc", "zeroize"] }
 subtle = { version = "2.6.1", default-features = false }
 zeroize = "1.5.6"
 jiff = { version = "1", default-features = false }

@@ -1,3 +1,5 @@
+// Modified by iqlusion to configure each peer's handshake independently.
+
 //! Two [`Tunnel`] instances connected by an in-memory network and a virtual clock.
 //!
 //! Tests control time through [`Sim::advance`] and packet delivery through
@@ -268,6 +270,11 @@ impl Builder {
     }
 
     pub fn build(self) -> Sim {
+        self.build_with(|_, config| config)
+    }
+
+    /// Applies per-peer settings before creating either tunnel.
+    pub fn build_with(self, configure: impl Fn(Peer, TunnelConfig) -> TunnelConfig) -> Sim {
         let start = Timestamp::constant(1_700_000_000, 0);
 
         let (secret_a, secret_b) = match self.static_keys {
@@ -295,8 +302,13 @@ impl Builder {
             .with_static_private(secret_b)
             .with_handshake_limit(limit_b);
 
+        let config_a = configure(Peer::A, tunnel_config(self.psk_a, None));
+        let config_b = configure(
+            Peer::B,
+            tunnel_config(self.psk_b, self.persistent_keepalive_b),
+        );
         let a = interface_a
-            .new_tunnel(public_b, tunnel_config(self.psk_a, None), start)
+            .new_tunnel(public_b, config_a, start)
             .expect("the test keys are valid");
 
         let expected_by_b = if self.responder_expects_different_key {
@@ -305,11 +317,7 @@ impl Builder {
             public_a
         };
         let b = interface_b
-            .new_tunnel(
-                expected_by_b,
-                tunnel_config(self.psk_b, self.persistent_keepalive_b),
-                start,
-            )
+            .new_tunnel(expected_by_b, config_b, start)
             .expect("the test keys are valid");
 
         Sim {

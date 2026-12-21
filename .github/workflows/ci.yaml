@@ -24,7 +24,9 @@ jobs:
         include:
           # ShellGuard uses RustCrypto. With all features enabled, ring wins.
           - os: ubuntu-latest
-            features: "--no-default-features --features handshake-hash,rust-crypto,std,precomputed-x25519-tables"
+            features: "--no-default-features --features handshake-hash,ml-kem,rust-crypto,std,precomputed-x25519-tables"
+          - os: ubuntu-latest
+            features: "--no-default-features --features ml-kem,rust-crypto"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -79,7 +81,9 @@ jobs:
       - if: matrix.target != 'thumbv7em-none-eabi'
         run: cargo clippy --all-targets ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
       - if: matrix.target == 'thumbv7em-none-eabi'
-        run: cargo clippy --lib --no-default-features --features rust-crypto --target thumbv7em-none-eabi
+        run: |
+          cargo clippy --lib --no-default-features --features rust-crypto --target thumbv7em-none-eabi
+          cargo clippy --lib --no-default-features --features rust-crypto,ml-kem,handshake-hash --target thumbv7em-none-eabi
 
   code-size:
     runs-on: ubuntu-latest
@@ -121,6 +125,7 @@ jobs:
           key: ${{ steps.msrv.outputs.version }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo +${{ steps.msrv.outputs.version }} check --all-targets
+      - run: cargo +${{ steps.msrv.outputs.version }} check --all-targets --all-features
 
   rustfmt:
     runs-on: ubuntu-latest
