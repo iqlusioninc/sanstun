@@ -1,0 +1,52 @@
+name: Publish to crates.io
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'iqlusioninc/sanstun' && github.event.created
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Match the tag to the iq-sanstun version
+        shell: bash
+        run: |
+          version=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -er '.packages[] | select(.name == "iq-sanstun") | .version')
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Expected tag v$version for iq-sanstun, got $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+      - run: cargo publish --dry-run --locked --registry crates-io -p iq-sanstun
+
+  crates-io:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: rust-lang/crates-io-auth-action@v1.0.6
+        id: auth
+      # The verify job already built the crate without publishing credentials.
+      - run: cargo publish --locked --no-verify --registry crates-io -p iq-sanstun
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
