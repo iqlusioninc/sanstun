@@ -5,6 +5,8 @@ Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [iq-sanstun 0.2.1]
+
 ### Added
 
 - The optional `ml-kem` feature supports Tailscale's hybrid handshake with
@@ -47,6 +49,7 @@ The package name is `iq-sanstun` and the library name remains `sanstun`.
 
 Initial release.
 
-[Unreleased]: https://github.com/iqlusioninc/sanstun/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/iqlusioninc/sanstun/compare/v0.2.1...HEAD
+[iq-sanstun 0.2.1]: https://github.com/iqlusioninc/sanstun/releases/tag/v0.2.1
 [iq-sanstun 0.2.0]: https://github.com/iqlusioninc/sanstun/releases/tag/v0.2.0
 [0.1.0]: https://github.com/firezone/sanstun/releases/tag/v0.1.0
