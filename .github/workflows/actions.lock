@@ -24,7 +24,7 @@ workflows:
         - 'actions/deploy-pages@v5.0.1'
         - 'actions/upload-pages-artifact@v5.0.0'
         - 'swatinem/rust-cache@v2.9.3'
-    '.github/workflows/publish.yaml':
+    '.github/workflows/publish.yml':
         - 'actions/checkout@v7.0.1'
         - 'rust-lang/crates-io-auth-action@v1.0.6'
     '.github/workflows/semver.yaml':
