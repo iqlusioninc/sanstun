@@ -2,7 +2,8 @@
 
 iqlusion maintains this fork of [Firezone's sanstun](https://github.com/firezone/sanstun)
 for ShellGuard. It adds [optional Noise channel binding](https://github.com/iqlusioninc/sanstun/pull/1)
-without changing the WireGuard packet format. The Rust library is still named `sanstun`.
+and an opt-in [Tailscale hybrid handshake](#tailscale-hybrid-handshake).
+The default wire format is standard WireGuard. The Rust library is still named `sanstun`.
 
 Enable `handshake-hash` to get the handshake hash of the session that carried
 each batch. This lets ShellGuard bind a signed login to that session even
@@ -13,7 +14,7 @@ when the tunnel rekeys while a batch is being processed.
 sanstun = { package = "iq-sanstun", version = "0.2", features = ["handshake-hash"] }
 ```
 
-If you do not need channel binding, use the upstream [`sanstun` package](https://crates.io/crates/sanstun).
+If you need neither extension, use the upstream [`sanstun` package](https://crates.io/crates/sanstun).
 We plan to switch back once upstream releases equivalent support.
 
 ## Upstream history
@@ -45,6 +46,37 @@ It features a re-designed API and internals that are tuned for maximizing throug
   Disable default features to leave them out on targets with little flash.
 - Enable `handshake-hash` to use [Noise channel binding](https://noiseprotocol.org/noise.html#channel-binding).
   `EncapsulateBatch::handshake_hash` and `CommittedBatch::handshake_hash` identify the session that carried a message, including during rekeys.
+- Enable `ml-kem` to make the Tailscale hybrid handshake available. It works with either AEAD backend and with or without `handshake-hash`.
+
+## Tailscale hybrid handshake
+
+Enable the `ml-kem` Cargo feature and configure **both** peers explicitly.
+Even with the feature enabled, `TunnelConfig::default()` still uses standard WireGuard.
+
+```rust
+use sanstun::{HandshakeProtocol, TunnelConfig};
+
+let config = TunnelConfig::default()
+    .with_handshake_protocol(HandshakeProtocol::TailscaleHybrid);
+```
+
+Pass `config` to `Interface::new_tunnel`. All live tunnels to the same static peer
+on one interface must agree. Retries and rekeys keep that choice. There is
+no in-band negotiation or fallback to classical key exchange.
+
+This implements [Tailscale's wireguard-go handshake](https://github.com/tailscale/wireguard-go/blob/5d2f71d36889/device/noise-protocol.go),
+`Noise_IKhfs+psk2_25519+MLKEM768_ChaChaPoly_BLAKE2s`. Ephemeral ML-KEM-768
+adds forward secrecy for recorded session traffic. Peer authentication and
+the protection of the initiator's static identity still rely on X25519.
+The optional preshared key and transport packet format are unchanged.
+
+Size receive buffers for the largest handshake and data datagrams you accept.
+`HandshakeProtocol::initiation_size()` and `response_size()` give UDP payload
+sizes. The hybrid initiation is 1,348 bytes and the response is 1,196 bytes.
+The initiation needs an IPv6 path MTU of at least 1,396 bytes without
+fragmentation or extension headers. Bit 31 of the message type marks a hybrid
+retry and its response. The application supplies any alternate delivery path.
+This library does not implement Tailscale's control plane or DERP relays.
 
 ## Out-of-scope
 

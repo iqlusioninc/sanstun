@@ -1,3 +1,5 @@
+// Modified by iqlusion to support the Tailscale handshake layout.
+
 use crate::PublicKey;
 use crate::index::{Index, TunnelId};
 use crate::tai64n::Tai64N;
@@ -22,6 +24,52 @@ pub(crate) const DATA_HEADER_SZ: usize = 16;
 pub(crate) const AEAD_TAG_SZ: usize = 16;
 pub(crate) const DATA_OVERHEAD_SZ: usize = DATA_HEADER_SZ + AEAD_TAG_SZ;
 
+/// Handshake required for a peer. Both ends must select the same protocol.
+///
+/// The protocol is fixed for the lifetime of a tunnel, including retries and rekeys.
+/// Enabling a Cargo feature never changes the default.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum HandshakeProtocol {
+    /// WireGuard's standard Noise IKpsk2 handshake.
+    #[default]
+    WireGuard,
+    /// Tailscale's Noise IKhfs+psk2 handshake with ephemeral ML-KEM-768.
+    /// Requires the `ml-kem` feature and adds hybrid forward secrecy for
+    /// session traffic. Device authentication still uses X25519.
+    #[cfg(feature = "ml-kem")]
+    TailscaleHybrid,
+}
+
+impl HandshakeProtocol {
+    /// UDP payload size of an initiation, including both MACs.
+    pub const fn initiation_size(self) -> usize {
+        match self {
+            Self::WireGuard => HANDSHAKE_INIT_SZ,
+            #[cfg(feature = "ml-kem")]
+            Self::TailscaleHybrid => crate::hybrid::INIT_SIZE,
+        }
+    }
+
+    /// UDP payload size of a response, including both MACs.
+    pub const fn response_size(self) -> usize {
+        match self {
+            Self::WireGuard => HANDSHAKE_RESP_SZ,
+            #[cfg(feature = "ml-kem")]
+            Self::TailscaleHybrid => crate::hybrid::RESP_SIZE,
+        }
+    }
+
+    /// Only Tailscale uses the high bit to hint that a relay may be needed.
+    pub(crate) fn message_type(self, kind: u32, retry: bool) -> u32 {
+        match (self, retry) {
+            #[cfg(feature = "ml-kem")]
+            (Self::TailscaleHybrid, true) => kind | crate::hybrid::RETRY,
+            _ => kind,
+        }
+    }
+}
+
 /// A handshake message split into its body and two MACs.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Macs<'a> {
@@ -44,6 +92,10 @@ pub struct HandshakeInitiation(pub(crate) Box<InnerHandshakeInitiation>);
 
 /// Boxed to keep [`ReceivedMessage`] cheap to move.
 pub(crate) struct InnerHandshakeInitiation {
+    pub(crate) protocol: HandshakeProtocol,
+    pub(crate) retry: bool,
+    #[cfg(feature = "ml-kem")]
+    pub(crate) kem: Option<ml_kem::ml_kem_768::EncapsulationKey>,
     pub(crate) sender_idx: u32,
     pub(crate) peer_static_public: PublicKey,
     pub(crate) peer_ephemeral_public: PublicKey,
@@ -107,6 +159,9 @@ impl HandshakeInitiation {
 
 #[derive(Debug)]
 pub struct HandshakeResponse {
+    pub(crate) protocol: HandshakeProtocol,
+    #[cfg(feature = "ml-kem")]
+    pub(crate) encrypted_kem: Option<Box<[u8]>>,
     pub(crate) sender_idx: u32,
     pub(crate) receiver_idx: u32,
     pub(crate) unencrypted_ephemeral: [u8; 32],
@@ -170,6 +225,15 @@ pub enum ReceivedMessage {
 pub struct Datagram(Box<[u8]>);
 
 impl Datagram {
+    /// Allocate a handshake directly in its outgoing buffer.
+    pub(crate) fn handshake(size: usize) -> Self {
+        Self(alloc::vec![0; size].into_boxed_slice())
+    }
+
+    pub(crate) fn as_mut_bytes(&mut self) -> &mut [u8] {
+        &mut self.0
+    }
+
     pub(crate) fn new<const N: usize>(bytes: [u8; N]) -> Self {
         const { assert!(N <= HANDSHAKE_INIT_SZ) };
 

@@ -1,3 +1,5 @@
+// Modified by iqlusion to exercise Tailscale hybrid handshakes.
+
 //! Integration tests for the public [`sanstun::Tunnel`] API.
 //!
 //! Tests connect two tunnels using a virtual clock (see [`harness`]) and check
@@ -15,6 +17,8 @@ mod data;
 mod deferred;
 mod handshake;
 mod harness;
+#[cfg(feature = "ml-kem")]
+mod hybrid;
 mod replay;
 mod sans_io;
 mod timers;

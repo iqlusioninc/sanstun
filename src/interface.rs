@@ -1,10 +1,12 @@
+// Modified by iqlusion to recognize Tailscale handshake packets and pin the peer protocol.
+
 use crate::crypto::{b2s_hash, b2s_keyed_mac_16, b2s_keyed_mac_16_2, xaead_seal};
 use crate::handshake::{LABEL_COOKIE, LABEL_MAC1, parse_handshake_init};
 use crate::index::TunnelIndices;
 use crate::message::{
     COOKIE_REPLY, COOKIE_REPLY_SZ, CookieReply, DATA, DATA_OVERHEAD_SZ, HANDSHAKE_INIT,
-    HANDSHAKE_INIT_SZ, HANDSHAKE_RESP, HANDSHAKE_RESP_SZ, HandshakeResponse, Macs, ReceivedMessage,
-    ReplayCheck, TransportData,
+    HANDSHAKE_RESP, HandshakeProtocol, HandshakeResponse, Macs, ReceivedMessage, ReplayCheck,
+    TransportData,
 };
 use crate::ratelimiter::RateLimiter;
 use crate::tai64n::Tai64N;
@@ -54,7 +56,7 @@ pub struct Interface {
     rate_limiter: RateLimiter,
     /// The latest accepted handshake timestamp of each peer, with a handle that is alive while
     /// the peer has a tunnel.
-    last_handshake_timestamps: BTreeMap<PublicKey, (Tai64N, Weak<()>)>,
+    last_handshake_timestamps: BTreeMap<PublicKey, (Tai64N, Weak<HandshakeProtocol>)>,
 }
 
 impl Interface {
@@ -130,6 +132,8 @@ impl Interface {
     /// Creates a [`Tunnel`] between our static key and `peer_static_public`.
     ///
     /// Fails with [`Error::LowOrderPoint`] if `peer_static_public` is a low-order point.
+    /// Active tunnels to one peer must agree on the handshake protocol. A conflicting
+    /// configuration returns [`Error::UnexpectedPacket`].
     ///
     /// Enables handshake replay checks for `peer_static_public`. These carry over to later
     /// tunnels for the same peer, so they reject replays too. Only once the interface remembers
@@ -141,12 +145,17 @@ impl Interface {
         now: jiff::Timestamp,
     ) -> Result<Tunnel, Error> {
         let now = Timestamp::from(now);
+        let (last_timestamp, tunnels) = self
+            .last_handshake_timestamps
+            .get(&peer_static_public)
+            .map_or((Tai64N::zero(), None), |(last, tunnels)| {
+                (*last, tunnels.upgrade())
+            });
+        let peer_lease = tunnels.unwrap_or_else(|| Arc::new(config.protocol));
+        if *peer_lease != config.protocol {
+            return Err(Error::UnexpectedPacket);
+        }
         let (index, index_lease) = self.indices.next();
-        let (last_timestamp, peer_lease) =
-            match self.last_handshake_timestamps.get(&peer_static_public) {
-                Some((last, tunnels)) => (*last, tunnels.upgrade().unwrap_or_default()),
-                None => (Tai64N::zero(), Arc::default()),
-            };
         let tunnels = Arc::downgrade(&peer_lease);
 
         let tunnel = Tunnel::new(
@@ -197,11 +206,23 @@ impl Interface {
             return Err(Error::InvalidPacket);
         }
 
-        // Reading all four bytes also checks the reserved zero fields.
-        let packet_type = u32::from_le_bytes(datagram[0..4].try_into().unwrap());
+        // Only exact hybrid handshakes may carry Tailscale's retry bit. Keep
+        // the original type bytes in the authenticated MAC input.
+        let wire_type = u32::from_le_bytes(datagram[0..4].try_into().unwrap());
+        let (packet_type, protocol) = match (wire_type, datagram.len()) {
+            #[cfg(feature = "ml-kem")]
+            (HANDSHAKE_INIT | crate::hybrid::RETRY_INIT, crate::hybrid::INIT_SIZE) => {
+                (HANDSHAKE_INIT, HandshakeProtocol::TailscaleHybrid)
+            }
+            #[cfg(feature = "ml-kem")]
+            (HANDSHAKE_RESP | crate::hybrid::RETRY_RESP, crate::hybrid::RESP_SIZE) => {
+                (HANDSHAKE_RESP, HandshakeProtocol::TailscaleHybrid)
+            }
+            _ => (wire_type, HandshakeProtocol::WireGuard),
+        };
 
         let message = match (packet_type, datagram.len()) {
-            (HANDSHAKE_INIT, HANDSHAKE_INIT_SZ) => {
+            (HANDSHAKE_INIT, len) if len == protocol.initiation_size() => {
                 let sender_idx = u32::from_le_bytes(datagram[4..8].try_into().unwrap());
                 if let Some(reply) = self.verify_macs(src_addr, sender_idx, datagram, now)? {
                     return Ok(Received::SendCookieReply(reply));
@@ -210,14 +231,21 @@ impl Interface {
                 let mut init = parse_handshake_init(
                     &self.static_private,
                     &self.static_public,
-                    datagram.try_into().expect("handshake length was checked"),
+                    datagram,
+                    protocol,
+                    wire_type != packet_type,
                 )?;
 
-                if let Some((last, _)) = self
+                if let Some((last, tunnels)) = self
                     .last_handshake_timestamps
                     .get_mut(&init.peer_static_public())
-                    .filter(|(_, tunnels)| tunnels.strong_count() > 0)
+                    && let Some(required) = tunnels.upgrade()
                 {
+                    // A message for another protocol must not advance the
+                    // shared timestamp of this peer's active tunnels.
+                    if *required != protocol {
+                        return Err(Error::UnexpectedPacket);
+                    }
                     if init.0.timestamp.after(last) {
                         *last = init.0.timestamp;
                         init.0.replay_check = ReplayCheck::Fresh;
@@ -228,19 +256,26 @@ impl Interface {
 
                 ReceivedMessage::HandshakeInitiation(init)
             }
-            (HANDSHAKE_RESP, HANDSHAKE_RESP_SZ) => {
+            (HANDSHAKE_RESP, len) if len == protocol.response_size() => {
                 let sender_idx = u32::from_le_bytes(datagram[4..8].try_into().unwrap());
                 if let Some(reply) = self.verify_macs(src_addr, sender_idx, datagram, now)? {
                     return Ok(Received::SendCookieReply(reply));
                 }
 
+                // The optional encrypted KEM ciphertext follows the 32-byte
+                // ephemeral. The empty payload tag always precedes the MACs.
+                let tag = len - 32 - 16;
                 ReceivedMessage::HandshakeResponse(HandshakeResponse {
+                    protocol,
+                    #[cfg(feature = "ml-kem")]
+                    encrypted_kem: (protocol == HandshakeProtocol::TailscaleHybrid)
+                        .then(|| datagram[44..tag].into()),
                     sender_idx,
                     receiver_idx: u32::from_le_bytes(datagram[8..12].try_into().unwrap()),
                     unencrypted_ephemeral: datagram[12..44]
                         .try_into()
                         .expect("handshake length was checked"),
-                    encrypted_nothing: datagram[44..60]
+                    encrypted_nothing: datagram[tag..tag + 16]
                         .try_into()
                         .expect("handshake length was checked"),
                 })
@@ -383,6 +418,7 @@ pub enum Received {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::message::HANDSHAKE_INIT_SZ;
 
     #[test]
     fn cookies_differ_across_address_families() {

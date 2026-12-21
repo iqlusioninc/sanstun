@@ -1,11 +1,12 @@
-// Modified by iqlusion to support the optional Noise handshake hash for channel binding.
+// Modified by iqlusion to support Noise channel binding and per-peer handshake selection.
 
 use crate::errors::Error;
 use crate::handshake::Handshake;
 use crate::index::{Index, TunnelId};
 use crate::keys::{PresharedKey, PublicKey, StaticSecret};
 use crate::message::{
-    CookieReply, DATA_OVERHEAD_SZ, Datagram, HandshakeInitiation, HandshakeResponse, TransportData,
+    CookieReply, DATA_OVERHEAD_SZ, Datagram, HandshakeInitiation, HandshakeProtocol,
+    HandshakeResponse, TransportData,
 };
 use crate::ring_buffer::RingBuffer;
 use crate::session::{
@@ -142,11 +143,19 @@ impl<B> core::fmt::Debug for CommittedBatch<B> {
 /// [`Interface::new_tunnel`](crate::Interface::new_tunnel).
 #[derive(Debug, Default)]
 pub struct TunnelConfig {
+    pub(crate) protocol: HandshakeProtocol,
     preshared_key: Option<PresharedKey>,
     persistent_keepalive: Option<Duration>,
 }
 
 impl TunnelConfig {
+    /// Require this handshake for all sessions with the peer. Defaults to
+    /// [`HandshakeProtocol::WireGuard`]. There is no negotiation or fallback.
+    pub fn with_handshake_protocol(mut self, protocol: HandshakeProtocol) -> Self {
+        self.protocol = protocol;
+        self
+    }
+
     /// Mixes `preshared_key` into every handshake.
     pub fn with_preshared_key(mut self, preshared_key: PresharedKey) -> Self {
         self.preshared_key = Some(preshared_key);
@@ -178,7 +187,7 @@ pub struct Tunnel {
     _index_lease: Arc<()>,
     /// Keeps the replay state of this tunnel's peer in its [`Interface`](crate::Interface) while
     /// the tunnel is alive.
-    _peer_lease: Arc<()>,
+    peer_lease: Arc<HandshakeProtocol>,
 }
 
 impl Tunnel {
@@ -208,7 +217,7 @@ impl Tunnel {
         config: TunnelConfig,
         index: Index,
         index_lease: Arc<()>,
-        peer_lease: Arc<()>,
+        peer_lease: Arc<HandshakeProtocol>,
         rng: &mut impl CryptoRng,
         now: Timestamp,
     ) -> Result<Self, Error> {
@@ -218,6 +227,7 @@ impl Tunnel {
             static_public,
             peer_static_public,
             config.preshared_key,
+            config.protocol,
         )?;
 
         Ok(Tunnel {
@@ -229,7 +239,7 @@ impl Tunnel {
             first_initiation_at: None,
             established: false,
             _index_lease: index_lease,
-            _peer_lease: peer_lease,
+            peer_lease,
         })
     }
 
@@ -243,6 +253,11 @@ impl Tunnel {
 
     pub fn remote_static_public(&self) -> PublicKey {
         self.handshake.remote_static_public()
+    }
+
+    /// The handshake required for this tunnel, including every rekey.
+    pub fn handshake_protocol(&self) -> HandshakeProtocol {
+        *self.peer_lease
     }
 
     /// Sets how long to retry unanswered handshake initiations (`REKEY_ATTEMPT_TIME`).
@@ -408,7 +423,7 @@ impl Tunnel {
         self.timers.tick(TimerName::TimeLastPacketSent, now);
         self.timers.tick(TimerName::TimeLastHandshakeCompleted, now);
 
-        Ok(Datagram::new(packet))
+        Ok(packet)
     }
 
     /// Completes a handshake this tunnel initiated.
@@ -540,7 +555,7 @@ impl Tunnel {
         self.timers.tick(TimerName::TimeLastPacketSent, now);
         self.first_initiation_at.get_or_insert(now);
 
-        Some(Datagram::new(packet))
+        Some(packet)
     }
 
     /// Drops all sessions and resets the timers to `now`.

@@ -2,6 +2,11 @@
 
 //! A sans-IO implementation of the WireGuard protocol.
 //!
+//! The optional `ml-kem` feature adds Tailscale's hybrid handshake. Select it
+//! with [`TunnelConfig::with_handshake_protocol`] on both peers. Use
+//! [`HandshakeProtocol::initiation_size`] and [`HandshakeProtocol::response_size`]
+//! when sizing UDP buffers. Standard WireGuard remains the default.
+//!
 //! # Example
 //!
 //! Alice and Bob complete a handshake, then Alice sends Bob a packet. In an application, your
@@ -99,6 +104,8 @@ compile_error!(
 mod crypto;
 mod errors;
 mod handshake;
+#[cfg(feature = "ml-kem")]
+mod hybrid;
 mod index;
 mod interface;
 mod keys;
@@ -119,8 +126,8 @@ pub use interface::{Interface, Received};
 pub use jiff::{SignedDuration, Timestamp};
 pub use keys::{PresharedKey, PublicKey, StaticSecret};
 pub use message::{
-    CookieReply, DataMessage, Datagram, HandshakeInitiation, HandshakeResponse, ReceivedMessage,
-    TransportData,
+    CookieReply, DataMessage, Datagram, HandshakeInitiation, HandshakeProtocol, HandshakeResponse,
+    ReceivedMessage, TransportData,
 };
 pub use session::{
     DecapsulateBatch, DecryptedBatch, EncapsulateBatch, PendingDecapsulate, PendingEncapsulate,

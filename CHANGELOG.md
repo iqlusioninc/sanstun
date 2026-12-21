@@ -5,6 +5,12 @@ Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The optional `ml-kem` feature supports Tailscale's hybrid handshake with
+  ephemeral ML-KEM-768. Select it per peer with `TunnelConfig::with_handshake_protocol`.
+  Existing configurations continue to use standard WireGuard.
+
 ## [iq-sanstun 0.2.0]
 
 First iqlusion release, based on [Firezone's development branch at 5336ddc](https://github.com/firezone/sanstun/commit/5336ddcce2bc63ab53dca0916748e197f0865d93).
